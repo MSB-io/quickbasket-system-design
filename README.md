@@ -12,7 +12,7 @@
 
 QuickBasket is a system design case study for a hyperlocal grocery delivery platform similar to Blinkit and Instacart. The project proposes a distributed, scalable architecture that handles real-time inventory management, order processing, delivery partner assignment, and payment processing for millions of concurrent users.
 
-This is a design and implementation project, not a fully deployed application. The deliverables include a detailed system architecture, a Python-based delivery partner assignment algorithm, and comprehensive documentation covering all aspects of the proposed system.
+This is a design and implementation project, not a fully deployed application. The deliverables include a detailed system architecture, a full Python simulation of six microservices, and comprehensive documentation covering all aspects of the proposed system.
 
 ---
 
@@ -21,7 +21,7 @@ This is a design and implementation project, not a fully deployed application. T
 ```
 Manthan_QuickBasket_150096724125/
 |
-|-- QuickBasket.ipynb             # Python implementation: delivery partner assignment algorithm
+|-- QuickBasket.ipynb             # Python simulation: 6 microservices, EventBus, 3 order scenarios
 |-- quickbasket_architecture.md  # System architecture diagram (Mermaid) with explanations
 |-- documentation.md             # Full project documentation (export this to PDF)
 |-- README.md                    # This file
@@ -31,12 +31,22 @@ Manthan_QuickBasket_150096724125/
 
 ## Dependencies
 
-To run the Jupyter notebook, the following are required:
+### Required
 
-- Python 3.10 or higher
-- ipykernel
+| Dependency | Exact Version Used |
+|------------|-------------------|
+| Python | 3.13.13 |
+| ipykernel | 7.3.0 |
 
-No third-party Python libraries are used in the notebook. Only Python standard library modules are needed:
+To install ipykernel with the exact version:
+
+```bash
+/opt/homebrew/opt/python@3.13/bin/python3.13 -m pip install ipykernel==7.3.0 --break-system-packages
+```
+
+### No third-party libraries needed
+
+The notebook uses only Python standard library modules:
 
 - `math` (built-in)
 - `dataclasses` (built-in, Python 3.7+)
@@ -46,18 +56,18 @@ No third-party Python libraries are used in the notebook. Only Python standard l
 
 ## Setup Instructions
 
-### Step 1: Verify Python is installed
+### Step 1: Verify Python 3.13 is installed
 
 ```bash
-python3 --version
+/opt/homebrew/opt/python@3.13/bin/python3.13 --version
 ```
 
-The output should show Python 3.10 or higher.
+Expected output: `Python 3.13.13`
 
-### Step 2: Install ipykernel (required to run Jupyter notebooks in VS Code)
+### Step 2: Install ipykernel 7.3.0 (required to run Jupyter notebooks in VS Code)
 
 ```bash
-python3 -m pip install ipykernel --break-system-packages
+/opt/homebrew/opt/python@3.13/bin/python3.13 -m pip install ipykernel==7.3.0 --break-system-packages
 ```
 
 ### Step 3: Open the notebook
@@ -74,8 +84,8 @@ If using VS Code, install the Jupyter extension from the Extensions marketplace 
 
 1. Open `QuickBasket.ipynb` in VS Code
 2. Click "Select Kernel" in the top right corner
-3. Choose the Python 3 interpreter that was used during setup
-4. Click "Run All" from the top toolbar, or press `Ctrl + Shift + P` and search for "Run All Cells"
+3. Select Python 3.13.13
+4. Click "Run All" from the top toolbar, or press `Cmd + Shift + P` and search for "Run All Cells"
 
 ### Running the notebook in Jupyter Lab
 
@@ -90,12 +100,31 @@ Then open `QuickBasket.ipynb` from the Jupyter Lab file browser and click "Run A
 
 When all cells are run successfully, the output will show:
 
-1. All data models defined
-2. A distance test confirming the Haversine formula works (Andheri to Bandra in km)
-3. Initial status of all 5 delivery partners with their distance to the dark store
-4. Order-by-order assignment results showing which partner was assigned, their distance, and ETA
-5. Final partner availability status after all orders are processed
-6. A summary table of all assignments
+**Setup**
+- All 8 data models defined
+- Haversine test: Andheri to Bandra = 6.91 km
+- All 6 microservices initialised and connected to EventBus
+
+**Simulation 1: Successful order**
+- Nearest store found (Andheri West, 5.5 km from customer)
+- Stock checked and reserved for all 3 items
+- UPI payment confirmed with gateway reference RZP_5001
+- Sneha assigned as nearest partner (1.91 km, ETA 5 min)
+- Order progresses: CONFIRMED → PARTNER_ASSIGNED → PICKED_UP → OUT_FOR_DELIVERY → DELIVERED
+
+**Simulation 2: Payment failure**
+- Order created, stock reserved
+- Card payment forced to fail
+- Order cancelled, all reserved stock returned to inventory
+- Eggs stock: 8 → 7 (reserved) → 8 (restored)
+
+**Simulation 3: Out of stock**
+- Customer requests 10 units of Basmati Rice, only 4 available
+- Order rejected before any stock is reserved or payment attempted
+
+**Summary**
+- Full Kafka event log: 11 events published across all simulations
+- All 5 delivery partners shown as Available at the end
 
 ---
 

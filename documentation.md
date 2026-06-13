@@ -377,12 +377,34 @@ CREATE TABLE delivery_tracking (
 
 ## 9. Implementation Details
 
-### 9.1 Delivery Partner Assignment Algorithm
+### 9.1 Python Environment
 
-The core algorithm implemented in Python assigns the nearest available delivery partner to an incoming order. The full implementation is in `QuickBasket.ipynb`.
+The implementation was developed and tested with the following exact versions:
 
-**Approach:** Greedy Nearest Neighbour
-For each new order, the algorithm:
+| Tool | Version |
+|------|---------|
+| Python | 3.13.13 |
+| ipykernel | 7.3.0 |
+
+No third-party libraries are required. All code uses Python's built-in modules: `math`, `dataclasses`, and `typing`.
+
+### 9.2 Microservices Simulated in Python
+
+The file `QuickBasket.ipynb` implements each core microservice as a Python class. All services communicate through a shared `EventBus` class that simulates Apache Kafka's publish-subscribe messaging.
+
+| Class | Simulates | Key Methods |
+|-------|----------|-------------|
+| `EventBus` | Apache Kafka | `publish(topic, event)`, `subscribe(topic, handler)` |
+| `GeolocationService` | Geolocation microservice | `find_nearest_store(customer_location)` |
+| `InventoryService` | Inventory microservice | `check_stock()`, `reserve_stock()`, `release_stock()` |
+| `OrderService` | Order management microservice | `create_order()`, `update_status()` |
+| `PaymentService` | Payment microservice | `process_payment(order, method, force_fail)` |
+| `DeliveryService` | Delivery partner microservice | `assign_partner()`, `complete_delivery()` |
+| `NotificationService` | Notification microservice | Auto-subscribes to all topics on init |
+
+### 9.3 Delivery Partner Assignment Algorithm
+
+The DeliveryService uses the Greedy Nearest Neighbour algorithm. For each new order:
 1. Filters all delivery partners who are currently available
 2. Calculates each partner's distance to the dark store using the Haversine formula
 3. Selects the partner with the minimum distance
@@ -390,7 +412,7 @@ For each new order, the algorithm:
 5. Returns the partner, distance, and estimated arrival time
 
 **Distance Calculation: Haversine Formula**
-Standard Euclidean (straight-line) distance is not accurate for GPS coordinates because the Earth is curved. The Haversine formula calculates the true shortest path between two points on the Earth's surface and returns the result in kilometres.
+Standard Euclidean distance is not accurate for GPS coordinates because the Earth is curved. The Haversine formula calculates the true shortest path between two points on the Earth's surface and returns the result in kilometres.
 
 ```python
 def haversine_distance(loc1: Location, loc2: Location) -> float:
@@ -413,18 +435,40 @@ Where 25 km/h is the assumed average speed in city traffic. `math.ceil` rounds u
 
 **Time Complexity:** O(n) per order where n is the number of delivery partners.
 
-### 9.2 Inventory Reservation Pattern
+### 9.4 Three Simulation Scenarios
 
-To prevent overselling, the Inventory Service uses the following pattern:
+The notebook simulates three distinct scenarios to demonstrate system behaviour under different conditions:
 
-1. When an order is placed, the system reads available stock from the Redis cache
-2. If stock is sufficient, it immediately performs an atomic write to PostgreSQL to deduct the reserved quantity
-3. The Redis cache is updated to reflect the new stock count
-4. If the payment subsequently fails, the reserved stock is released back and the cache is invalidated
+**Scenario 1: Successful Order**
+Customer places an order, inventory is checked and reserved, payment succeeds, the nearest available partner is assigned, and the order is tracked through to delivery. The full order lifecycle is demonstrated: PENDING, CONFIRMED, PARTNER_ASSIGNED, PICKED_UP, OUT_FOR_DELIVERY, DELIVERED.
 
-This is known as a write-through cache pattern combined with optimistic locking.
+**Scenario 2: Payment Failure with Stock Release**
+Customer places an order, inventory is reserved. Payment fails. The order is cancelled and all reserved stock is returned to inventory. This demonstrates the fault tolerance mechanism that prevents inventory being permanently locked by failed orders.
 
-### 9.3 Cache Invalidation
+**Scenario 3: Out of Stock**
+Customer requests a quantity exceeding available stock. The OrderService rejects the order at the validation step before any stock is reserved or payment is attempted. No side effects occur.
+
+### 9.5 Inventory Reservation Pattern
+
+To prevent overselling, the InventoryService uses the following pattern:
+
+1. When an order is placed, the system reads available stock
+2. If stock is sufficient, it immediately deducts the reserved quantity atomically
+3. If the payment subsequently fails, the reserved stock is released back
+
+This is known as a write-through cache pattern combined with optimistic locking. In production, the deduction runs as an ACID transaction in PostgreSQL.
+
+### 9.6 Event-Driven Notification Flow
+
+Notifications are fully decoupled from business logic. No microservice directly sends a notification. Instead, every significant event publishes to the EventBus. The NotificationService subscribes to all relevant topics at startup and reacts automatically:
+
+- Push notification (Firebase) for order placement, payment confirmation, and delivery completion
+- SMS (Twilio) when a delivery partner is assigned
+- Admin alert when stock at a store falls below 5 units
+
+This means the notification system can fail, be restarted, or be replaced without affecting order processing.
+
+### 9.7 Cache Invalidation
 
 When an admin updates product pricing or a restock occurs at a dark store:
 1. The change is written to the primary database (PostgreSQL or MongoDB)
